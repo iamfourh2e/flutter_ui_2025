@@ -6,6 +6,7 @@ import 'package:flutter_ui_2025/models/product.dart';
 import 'package:flutter_ui_2025/screens/show_product.dart';
 import 'package:flutter_ui_2025/screens/add_product.dart';
 import 'package:http/http.dart' as http;
+import 'package:rxdart/rxdart.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -17,11 +18,9 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   //API : POST , PUT, DELETE, GET
   //http -> future function (async, await)
-  List<Product> products = [];
-  bool isLoading = true;
-  Map<String, dynamic> m = {"name": "kevin"};
+  //publish , subscribe
+  var channelProducts = BehaviorSubject<List<Product>>();
   void getPosts() async {
-    products = [];
     String url = "https://fakestoreapi.com/products";
     var response = await http.get(Uri.parse(url));
     if (response.statusCode == 200) {
@@ -32,12 +31,10 @@ class _HomeState extends State<Home> {
       //   products.add(product);
       // }
 
-      setState(() {
-        products = List<Product>.from(
-          data.map((item) => Product.fromJson(item)),
-        );
-        isLoading = false;
-      });
+      var products = List<Product>.from(
+        data.map((item) => Product.fromJson(item)),
+      );
+      channelProducts.add(products);
     }
   }
 
@@ -239,51 +236,47 @@ class _HomeState extends State<Home> {
           ),
         ],
       ),
-      body: isLoading
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircularProgressIndicator(
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.red[400]!),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Loading products...',
-                    style: TextStyle(fontSize: 16, color: Colors.grey[600]),
-                  ),
-                ],
-              ),
-            )
-          : Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.grey[50]!, Colors.white],
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.grey[50]!, Colors.white],
+          ),
+        ),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            getPosts();
+          },
+          color: Colors.red[400],
+          child: StreamBuilder<List<Product>>(
+            stream: channelProducts,
+            builder: (ctx, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return Center(child: CircularProgressIndicator());
+              }
+              var products = snapshot.data!;
+              if (products.isEmpty) {
+                return Center(child: Text("No products"));
+              }
+              return GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: 0.65,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
                 ),
-              ),
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  getPosts();
+                itemCount: products.length,
+                itemBuilder: (BuildContext ctx, int i) {
+                  Product product = products[i];
+                  return _buildProductCard(product, i);
                 },
-                color: Colors.red[400],
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(16),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 0.65,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                  ),
-                  itemCount: products.length,
-                  itemBuilder: (BuildContext ctx, int i) {
-                    Product product = products[i];
-                    return _buildProductCard(product, i);
-                  },
-                ),
-              ),
-            ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
